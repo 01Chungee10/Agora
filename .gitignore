@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+evidence/rea-private/
+evidence/private/
+supabase/.temp/
+.supabase/
+.openai/*.local.*
+*.log
+__pycache__/
+*.pyc
+
+# Deployment and verification data are local only.
+evidence/
+.openai/hosting.json
+research/rea-analysis.json

@@ -1,0 +1,5 @@
+project_id = "agora-personal-live"
+
+[functions.agora-ai]
+verify_jwt = false
+# The function validates each bearer token via Supabase Auth getUser before work.

@@ -1,0 +1,12 @@
+export type QuestionType = 'poll' | 'quiz' | 'wordcloud' | 'open' | 'rating' | 'ranking';
+export type Mode = 'kahoot' | 'slido' | 'accuracy';
+export interface Question { id: string; type: QuestionType; title: string; options: string[]; correct: number[]; seconds: number; points: number; multiple: boolean; explanation: string; }
+export interface Deck { id?: string; title: string; description: string; mode: Mode; questions: Question[]; created_at?: string; updated_at?: string; }
+export interface SessionRow { id: string; title: string; code: string; status: string; mode: Mode; created_at?: string; started_at?: string; ended_at?: string; deck_id?: string; }
+export interface Qna { id: string; body: string; nickname: string; status: 'pending' | 'published' | 'answered' | 'hidden'; highlighted: boolean; upvotes: number; mine: boolean; voted: boolean; created_at: string; }
+export interface Snapshot extends SessionRow { current_index: number; questions: Question[]; question_started_at: string | null; deadline: string | null; answers_open: boolean; results_visible: boolean; correct_visible: boolean; locked: boolean; moderation: boolean; revision: number; is_host: boolean; participants: { id: string; nickname: string }[]; participant: { id: string; nickname: string; submitted: boolean; answer: unknown; correct?: boolean; score?: number } | null; answer_count: number; results: { counts: number[]; words: { text: string; count: number }[]; texts: string[]; average?: number; ranking?: number[] }; leaderboard: { id: string; nickname: string; rank?: number; score: number; correct_count: number; elapsed_ms: number }[]; qna: Qna[]; server_now: string; }
+export const modeLabels: Record<Mode, string> = { kahoot: '스피드 퀴즈', slido: '정답 수 우선', accuracy: '정확도 중심' };
+export function newQuestion(type: QuestionType = 'poll'): Question { return { id: crypto.randomUUID(), type, title: '', options: ['poll', 'quiz', 'ranking'].includes(type) ? ['선택지 1', '선택지 2', '선택지 3', '선택지 4'] : [], correct: type === 'quiz' ? [0] : [], seconds: type === 'quiz' ? 30 : 0, points: type === 'quiz' ? 1000 : 0, multiple: false, explanation: '' }; }
+export function newDeck(): Deck { return { title: '새 참여 콘텐츠', description: '', mode: 'kahoot', questions: [newQuestion()] }; }
+export function joinUrl(code: string) { return `${location.origin}${location.pathname}#/join?code=${encodeURIComponent(code)}`; }
+export function go(path: string) { location.hash = path; }
