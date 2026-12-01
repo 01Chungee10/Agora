@@ -8,7 +8,7 @@
 
 ## 사용 흐름
 
-1. 운영자 계정으로 로그인하거나 처음 사용할 이메일 계정을 생성합니다.
+1. 운영자 이메일로 로그인 링크를 받아 처음 시작하거나, 이메일과 비밀번호로 로그인합니다.
 2. 새 콘텐츠 또는 HRD 예시를 만들고, 문항·보기·정답·시간을 편집합니다.
 3. 세션을 열고 QR·6자리 코드·참여 링크를 공유합니다.
 4. 참여자는 별도 계정 가입 없이 이름을 입력하고 응답합니다.
@@ -62,8 +62,8 @@ REA는 공개 참가 페이지의 일부 클라이언트 번들을 분석했습�
 
 - GitHub: `01Chungee10/Agora`.
 - Mac 작업 경로: `~/Github/Agora`.
-- 검증: PostgreSQL 23개, 실제 Supabase 통합 14개, 동시 응답 API 100/100건, private WebSocket 5개 확인 통과. AI 성공 호출은 활성 키 등록 후 확인이 필요합니다.
-- [운영 안내](docs/operator-guide.md) · [구현 및 검증 상태](docs/implementation-status.md) · [보안 검토](docs/security-review.md).
+- 검증: PostgreSQL 24개, 실제 Supabase 통합 14개, 동시 응답 API 100/100건, private WebSocket 5개 확인 통과. AI 성공 호출은 활성 키 등록 후 확인이 필요합니다.
+- [API·계정 연결](docs/api-setup.md) · [운영 안내](docs/operator-guide.md) · [구현 및 검증 상태](docs/implementation-status.md) · [보안 검토](docs/security-review.md).
 - 타사 클라이언트 원본 및 로컬 인증 자료는 비공개 증거 경로에만 두고 저장소에서 제외합니다.
 
 ## GitHub Pages 배포

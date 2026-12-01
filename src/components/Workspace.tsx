@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, Clock3, Copy, Download, Edit3, ExternalLink, FileText, FolderOpen, HelpCircle, LayoutGrid, Library, List, Loader2, LockKeyhole, LogIn, LogOut, Mail, MessageCircle, MoreHorizontal, Play, Plus, Radio, Search, ShieldCheck, Sparkles, Trash2, Users, WandSparkles, X } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
-import { api, generateQuestions, getAIStatus, isConfigured, signIn, signOut, signUp, summarizeSession } from '../api';
+import { api, generateQuestions, getAIStatus, isConfigured, requestPasswordRecovery, setHostPassword, signIn, signInWithEmailLink, signOut, signUp, summarizeSession } from '../api';
 import { sampleDeck } from '../sample';
+import { passwordProblem } from '../auth-flow';
 import { type Deck, type Mode, type Question, type SessionRow, go, modeLabels } from './model';
 import { Badge, Empty, ErrorBox, KindIcon, Modal, Spinner, errorText, formatDate, kindOf, questionKinds } from './ui';
 
@@ -57,12 +58,123 @@ export function AIStudio({ notify }: { notify: (text: string) => void }) {
   return <div className="page ai-page"><div className="page-heading"><div><span className="eyebrow">AI STUDIO</span><h1>아이디어를 참여의 순간으로.</h1><p>목적과 대상을 알려 주세요. AI와 함께 첫 질문을 만들어 봅니다.</p></div><Badge tone="violet"><Sparkles size={14} />OpenAI</Badge></div><div className="ai-layout"><section className="ai-brief"><div className="ai-brief-heading"><span className="ai-icon"><WandSparkles size={25} /></span><h2>어떤 시간을 만들고 싶으세요?</h2><p>주제, 참여 대상, 확인하고 싶은 내용을 구체적으로 적어 주세요.</p></div><AIConnectionNote status={connection} /><form onSubmit={e => void generate(e)}><label className="field-label" htmlFor="ai-topic">주제와 진행 목적</label><textarea id="ai-topic" rows={7} maxLength={5000} value={topic} onChange={e => setTopic(e.target.value)} placeholder="예: 인재개발 담당자 20명을 대상으로 AI 업무 활용 워크숍을 진행합니다. AI 활용 경험을 묻는 투표와 ADDIE 이해도를 확인하는 퀴즈를 함께 구성해 주세요." required /><div className="ai-config-row"><div><label className="field-label" htmlFor="ai-count">질문 수</label><select id="ai-count" value={count} onChange={e => setCount(Number(e.target.value))}>{[3, 5, 7, 10].map(n => <option key={n} value={n}>{n}개</option>)}</select></div><div><label className="field-label" htmlFor="ai-mode">퀴즈 채점 방식</label><select id="ai-mode" value={mode} onChange={e => setMode(e.target.value as Mode)}>{Object.entries(modeLabels).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></div></div>{error && <ErrorBox message={error} />}<button className="button primary full-width large" disabled={!!busy || !topic.trim() || !connection || connection === 'error' || !connection.configured || !connection.allowed} type="submit">{busy === 'generate' ? <Loader2 className="spin" size={18} /> : <Sparkles size={18} />}{busy === 'generate' ? '질문을 구성하고 있습니다' : '질문 초안 만들기'}</button><p className="field-help">초안을 확인한 뒤 필요한 문항만 저장합니다. 중요한 사실과 정답은 진행 전에 검토해 주세요.</p></form><div className="prompt-suggestions"><span className="section-label">이런 주제로 시작해 보세요</span>{['팀 워크숍의 시작을 여는 아이스브레이킹', 'ADDIE를 처음 배우는 인재개발 담당자', '교육 종료 후 배움과 적용 계획 나누기'].map(text => <button key={text} onClick={() => setTopic(text)}>{text}<Plus size={14} /></button>)}</div></section><section className="ai-results">{questions.length ? <><div className="section-heading"><div><h2>질문 초안을 검토해 주세요</h2><p>{selected.length} / {questions.length}개 선택</p></div><button className="button primary" disabled={!!busy || !selected.length} onClick={() => void save()}><Check size={17} />편집기로 가져오기</button></div><div className="generated-questions">{questions.map((q, i) => <article className={`generated-question ${selected.includes(i) ? 'selected' : ''}`} key={q.id || i}><div className="generated-question-head"><label><input type="checkbox" checked={selected.includes(i)} onChange={e => setSelected(v => e.target.checked ? [...v, i] : v.filter(n => n !== i))} /><span>질문 {i + 1}</span></label><Badge tone={kindOf(q.type).color}>{kindOf(q.type).label}</Badge></div><h3>{q.title}</h3>{q.options?.length > 0 && <div className="generated-options">{q.options.map((v, n) => <span key={n} className={q.correct?.includes(n) ? 'correct' : ''}><span>{String.fromCharCode(65 + n)}</span>{v}{q.correct?.includes(n) && <Check size={15} />}</span>)}</div>}{q.explanation && <p className="generated-explanation">{q.explanation}</p>}</article>)}</div></> : <div className="ai-empty"><div className="ai-empty-symbol"><Sparkles size={36} /></div><h2>좋은 질문의 시작을 함께.</h2><p>왼쪽에 만들고 싶은 세션을 설명하면<br />검토하고 편집할 수 있는 문항 초안이 나타납니다.</p><div className="ai-process"><span><FileText size={18} />목적 설명</span><span><Sparkles size={18} />초안 생성</span><span><CheckCircle2 size={18} />검토·저장</span></div>{!isConfigured && <div className="practice-note"><strong>AI 연결이 필요합니다</strong><p>실제 OpenAI API가 연결된 운영 공간에서 생성할 수 있습니다. 예시 응답을 AI 결과로 표시하지 않습니다.</p></div>}</div>}</section></div></div>;
 }
 
-export function Settings({ user, notify, gate = false }: { user: User | null; notify: (text: string) => void; gate?: boolean }) {
+type LoginMode = 'password' | 'create' | 'link' | 'recover';
+
+function PasswordSettings({ required, email, notify }: { required: boolean; email: string; notify: (text: string) => void }) {
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const confirmationInput = useRef<HTMLInputElement>(null);
+  const inFlight = useRef(false);
+  useEffect(() => { if (required) passwordInput.current?.focus(); }, [required]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (inFlight.current) return;
+    setError(''); setSuccess('');
+    const issue = passwordProblem(password, confirmation);
+    setProblem(issue);
+    if (issue) { (password.length < 8 ? passwordInput : confirmationInput).current?.focus(); return; }
+    inFlight.current = true; setBusy(true);
+    try {
+      await setHostPassword(password);
+      setPassword(''); setConfirmation(''); setProblem('');
+      setSuccess('비밀번호를 저장했습니다. 다음부터 이메일과 비밀번호로 로그인할 수 있습니다.');
+      notify('운영자 비밀번호를 저장했습니다.');
+    } catch (error) { setError(errorText(error)); }
+    finally { inFlight.current = false; setBusy(false); }
+  };
+  return <form className="auth-form" onSubmit={event => void submit(event)} aria-busy={busy} aria-labelledby="password-settings-heading">
+    <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
+    <div className="property-divider" />
+    <h3 id="password-settings-heading">{required ? '새 비밀번호를 설정해 주세요' : '비밀번호 설정·변경'}</h3>
+    <p className="field-help" id="password-settings-help">이메일 링크로 로그인한 계정도 비밀번호를 설정할 수 있습니다. 8자 이상 입력해 주세요.</p>
+    <label className="field-label" htmlFor="new-password">새 비밀번호</label>
+    <input ref={passwordInput} id="new-password" name="new-password" type="password" minLength={8} autoComplete="new-password" value={password} onChange={event => { setPassword(event.target.value); setProblem(''); }} required aria-describedby={`password-settings-help${problem ? ' password-settings-error' : ''}`} aria-invalid={!!problem && password.length < 8} />
+    <label className="field-label" htmlFor="confirm-password">새 비밀번호 확인</label>
+    <input ref={confirmationInput} id="confirm-password" name="confirm-password" type="password" minLength={8} autoComplete="new-password" value={confirmation} onChange={event => { setConfirmation(event.target.value); setProblem(''); }} required aria-describedby={problem ? 'password-settings-error' : undefined} aria-invalid={!!problem && password.length >= 8} />
+    {problem && <p className="error-box" id="password-settings-error">{problem}</p>}
+    {error && <ErrorBox message={error} />}
+    <div role="status" aria-live="polite">{success && <div className="success-inline"><CheckCircle2 size={17} aria-hidden="true" />{success}</div>}</div>
+    <button className="button primary full-width" type="submit" aria-disabled={busy}>{busy ? <Loader2 className="spin" size={17} aria-hidden="true" /> : <LockKeyhole size={17} aria-hidden="true" />}비밀번호 저장</button>
+  </form>;
+}
+
+export function Settings({ user, notify, gate = false, authError = '', passwordRequired = false }: { user: User | null; notify: (text: string) => void; gate?: boolean; authError?: string; passwordRequired?: boolean }) {
   const connection = useAIConnection(Boolean(user && !user.is_anonymous));
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [create, setCreate] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [success, setSuccess] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<LoginMode>('password');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const inFlight = useRef(false);
+  const emailInput = useRef<HTMLInputElement>(null);
   const isOwner = user && !user.is_anonymous;
-  const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); setSuccess(''); try { if (create) { const result = await signUp(email, password); if (!result?.session) setSuccess('인증 메일을 보냈습니다. 메일의 링크를 확인한 뒤 로그인해 주세요.'); else notify('운영자 계정으로 연결되었습니다.'); } else { await signIn(email, password); notify('내 공간에 로그인했습니다.'); go('/'); } } catch (e) { setError(errorText(e)); } finally { setBusy(false); } };
-  return <div className="page settings-page"><div className="page-heading"><div><span className="eyebrow">WORKSPACE SETTINGS</span><h1>{gate ? '나만의 진행 공간에 로그인하세요' : '공간 설정'}</h1><p>{gate ? '콘텐츠와 참여 결과를 안전하게 보관하고, 언제든 이어서 사용하세요.' : '계정과 운영 환경의 연결 상태를 확인합니다.'}</p></div></div><div className="settings-layout"><section className="settings-card"><div className="settings-card-title"><span className="settings-icon"><LockKeyhole size={23} /></span><div><h2>운영자 계정</h2><p>제작과 진행은 운영자만 사용할 수 있습니다.</p></div></div>{isOwner ? <><div className="account-row"><span className="account-avatar">A</span><div><strong>{isConfigured ? user.email || '운영자' : '나의 연습 공간'}</strong><span>{isConfigured ? '이 계정에 콘텐츠와 결과가 저장됩니다.' : '현재 브라우저에 연습 기록을 저장합니다.'}</span></div><Badge tone={isConfigured ? 'teal' : 'amber'}>{isConfigured ? '로그인됨' : '연습'}</Badge></div>{isConfigured && <button className="button secondary" onClick={async () => { await signOut(); notify('로그아웃했습니다.'); }}><LogOut size={17} />로그아웃</button>}</> : <form className="auth-form" onSubmit={e => void submit(e)}><label className="field-label" htmlFor="login-email">이메일</label><input id="login-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required /><label className="field-label" htmlFor="login-password">비밀번호</label><input id="login-password" type="password" value={password} minLength={8} onChange={e => setPassword(e.target.value)} placeholder="8자 이상" autoComplete={create ? 'new-password' : 'current-password'} required />{error && <ErrorBox message={error} />}{success && <div className="success-inline"><CheckCircle2 size={17} />{success}</div>}<button className="button primary full-width" type="submit" disabled={busy || !isConfigured}><LogIn size={17} />{busy ? '연결 중' : create ? '운영자 계정 만들기' : '로그인'}</button><button className="text-button auth-switch" type="button" onClick={() => { setCreate(!create); setError(''); setSuccess(''); }}>{create ? '이미 계정이 있어요 · 로그인' : '처음 사용하시나요? · 계정 만들기'}</button></form>}</section><section className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Radio size={23} /></span><div><h2>운영 환경</h2><p>실시간 참여와 데이터 저장의 연결 상태입니다.</p></div></div><div className="connection-row"><div><strong>Supabase</strong><span>계정 · 콘텐츠 · 실시간 참여</span></div><Badge tone={isConfigured ? 'teal' : 'amber'}>{isConfigured ? '설정됨' : '연결 필요'}</Badge></div><div className="connection-row"><div><strong>OpenAI API</strong><span>문항 생성 · 세션 요약</span></div><Badge tone={connection && connection !== 'error' && connection.configured ? 'teal' : 'amber'}>{!isOwner ? '로그인 후 확인' : !connection ? '확인 중' : connection === 'error' ? '확인 실패' : connection.configured ? '키 설정됨' : '키 연결 필요'}</Badge></div><div className="settings-note"><ShieldCheck size={20} /><p>{isConfigured ? '참여자는 계정 없이 입장하고, 운영자 계정으로 콘텐츠와 결과를 관리합니다. AI 키 설정 여부와 실제 요청 성공 여부는 별도로 확인합니다.' : '현재는 브라우저 연습 공간입니다. 서로 다른 기기에서 참여하려면 Supabase 프로젝트를 연결하고, AI 기능에는 OpenAI API 서버 설정이 필요합니다.'}</p></div><a className="button secondary" href="#/join"><Users size={17} />참여자 화면 열기</a></section></div></div>;
+  const needsPassword = mode === 'password' || mode === 'create';
+  const labels = { password: '로그인', create: '운영자 계정 만들기', link: '로그인 링크 받기', recover: '비밀번호 복구 메일 받기' };
+  const changeMode = (value: LoginMode) => { if (inFlight.current) return; setMode(value); setPassword(''); setError(''); setSuccess(''); emailInput.current?.focus(); };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setError(''); setSuccess('');
+    try {
+      if (mode === 'create') {
+        const result = await signUp(email, password);
+        if (!result?.session) setSuccess('인증 메일을 보냈습니다. 메일의 링크를 확인한 뒤 로그인해 주세요.');
+        else notify('운영자 계정으로 연결되었습니다.');
+      } else if (mode === 'link') {
+        await signInWithEmailLink(email);
+        setSuccess('로그인 링크를 요청했습니다. 허용된 운영자 이메일의 받은편지함을 확인해 주세요.');
+      } else if (mode === 'recover') {
+        await requestPasswordRecovery(email);
+        setSuccess('복구 메일을 요청했습니다. 등록된 이메일의 링크를 열면 새 비밀번호를 설정할 수 있습니다.');
+      } else {
+        await signIn(email, password); setPassword(''); notify('내 공간에 로그인했습니다.'); go('/');
+      }
+    } catch (error) { setError(errorText(error)); }
+    finally { inFlight.current = false; setBusy(false); }
+  };
+  return <div className="page settings-page">
+    <div className="page-heading"><div><span className="eyebrow">WORKSPACE SETTINGS</span><h1>{gate ? '나만의 진행 공간에 로그인하세요' : '공간 설정'}</h1><p>{gate ? '콘텐츠와 참여 결과를 안전하게 보관하고, 언제든 이어서 사용하세요.' : '계정과 운영 환경의 연결 상태를 확인합니다.'}</p></div></div>
+    {authError && <ErrorBox message={authError} />}
+    <div className="settings-layout">
+      <section className="settings-card">
+        <div className="settings-card-title"><span className="settings-icon"><LockKeyhole size={23} /></span><div><h2>운영자 계정</h2><p>제작과 진행은 운영자만 사용할 수 있습니다.</p></div></div>
+        {isOwner ? <>
+          <div className="account-row"><span className="account-avatar">A</span><div><strong>{isConfigured ? user.email || '운영자' : '나의 연습 공간'}</strong><span>{isConfigured ? '이 계정에 콘텐츠와 결과가 저장됩니다.' : '현재 브라우저에 연습 기록을 저장합니다.'}</span></div><Badge tone={isConfigured ? 'teal' : 'amber'}>{isConfigured ? '로그인됨' : '연습'}</Badge></div>
+          {isConfigured && <>
+            <button className="button secondary" onClick={async () => { try { await signOut(); notify('로그아웃했습니다.'); } catch (error) { setError(errorText(error)); } }}><LogOut size={17} />로그아웃</button>
+            {error && <ErrorBox message={error} />}
+            <PasswordSettings key={user.id} required={passwordRequired} email={user.email || ''} notify={notify} />
+          </>}
+        </> : <form className="auth-form" onSubmit={event => void submit(event)} aria-busy={busy} aria-describedby="agora-login-help">
+          <p className="field-help" id="agora-login-help">Agora 운영자용 계정입니다. Supabase 관리 화면 로그인과 별개이며, 이 공간에 허용된 이메일을 사용해 주세요.</p>
+          {mode === 'link' && <p className="field-help">이메일의 로그인 링크를 열면 비밀번호 없이 내 공간에 들어갑니다.</p>}
+          {mode === 'recover' && <p className="field-help">계정의 이메일로 복구 링크를 요청하세요. 링크를 확인한 뒤 새 비밀번호를 설정합니다.</p>}
+          <label className="field-label" htmlFor="login-email">이메일</label>
+          <input ref={emailInput} id="login-email" name="email" type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@example.com" autoComplete="username" spellCheck={false} required />
+          {needsPassword && <><label className="field-label" htmlFor="login-password">비밀번호</label><input id="login-password" name="password" type="password" value={password} minLength={8} onChange={event => setPassword(event.target.value)} placeholder="8자 이상" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} required /></>}
+          {error && <ErrorBox message={error} />}
+          <div role="status" aria-live="polite">{success && <div className="success-inline"><CheckCircle2 size={17} aria-hidden="true" />{success}</div>}</div>
+          <button className="button primary full-width" type="submit" disabled={!isConfigured} aria-disabled={busy}>{busy ? <Loader2 className="spin" size={17} aria-hidden="true" /> : mode === 'link' || mode === 'recover' ? <Mail size={17} aria-hidden="true" /> : <LogIn size={17} aria-hidden="true" />}{labels[mode]}</button>
+          {mode !== 'link' && <button className="button secondary full-width" type="button" disabled={busy} onClick={() => changeMode('link')}><Mail size={17} />이메일 링크로 로그인</button>}
+          {mode === 'password' && <button className="text-button auth-switch" type="button" disabled={busy} onClick={() => changeMode('recover')}>비밀번호를 잊으셨나요?</button>}
+          <button className="text-button auth-switch" type="button" disabled={busy} onClick={() => changeMode(mode === 'password' ? 'create' : 'password')}>{mode === 'password' ? '처음 사용하시나요? · 계정 만들기' : '이메일과 비밀번호로 로그인'}</button>
+        </form>}
+      </section>
+      <section className="settings-card">
+        <div className="settings-card-title"><span className="settings-icon"><Radio size={23} /></span><div><h2>운영 환경</h2><p>실시간 참여와 데이터 저장의 연결 상태입니다.</p></div></div>
+        <div className="connection-row"><div><strong>Supabase</strong><span>계정 · 콘텐츠 · 실시간 참여</span></div><Badge tone={isConfigured ? 'teal' : 'amber'}>{isConfigured ? '설정됨' : '연결 필요'}</Badge></div>
+        <div className="connection-row"><div><strong>OpenAI API</strong><span>문항 생성 · 세션 요약</span></div><Badge tone={connection && connection !== 'error' && connection.configured ? 'teal' : 'amber'}>{!isOwner ? '로그인 후 확인' : !connection ? '확인 중' : connection === 'error' ? '확인 실패' : connection.configured ? '키 설정됨' : '키 연결 필요'}</Badge></div>
+        <div className="settings-note"><ShieldCheck size={20} /><p>{isConfigured ? '참여자는 계정 없이 입장하고, 운영자 계정으로 콘텐츠와 결과를 관리합니다. AI 키 설정 여부와 실제 요청 성공 여부는 별도로 확인합니다.' : '현재는 브라우저 연습 공간입니다. 서로 다른 기기에서 참여하려면 Supabase 프로젝트를 연결하고, AI 기능에는 OpenAI API 서버 설정이 필요합니다.'}</p></div>
+        <a className="button secondary" href="#/join"><Users size={17} />참여자 화면 열기</a>
+      </section>
+    </div>
+  </div>;
 }
 
 export function Report({ id, notify }: { id: string; notify: (text: string) => void }) {
